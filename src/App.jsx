@@ -10,6 +10,7 @@ import {
   getIdTokenResult,
 } from "./firebase";
 import Ms1Dashboard from "./Ms1Dashboard";
+import Ms2Dashboard from "./Ms2Dashboard";
 
 // through Vite proxy, don't directly write api-gateway URL
 const GATEWAY_BASE_URL = "/api";
@@ -43,6 +44,28 @@ export async function callMs1(path, method, token, body, extraHeaders = {}) {
 
   return { resp, data };
 }
+
+export async function callMs2(path, method, token, body, extraHeaders = {}) {
+  const url = `${GATEWAY_BASE_URL}/ms2${path.startsWith("/") ? path : `/${path}`}`;
+  const headers = {
+    "Authorization": `Bearer ${token}`,
+    "Content-Type": "application/json",
+    ...extraHeaders,
+  };
+  const resp = await fetch(url, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try {
+    data = await resp.json();
+  } catch {
+    data = null;
+  }
+  return { resp, data };
+}
+
 
 function App() {
   const [user, setUser] = useState(null);
@@ -166,7 +189,7 @@ function App() {
       )}
 
       {user && token && activeTab === "ms2" && (
-        <p>MS2 Dashboard TODO (placeholder)</p>
+        <Ms2Dashboard token={token} roles={roles} />
       )}
 
       {user && token && activeTab === "ms3" && (
