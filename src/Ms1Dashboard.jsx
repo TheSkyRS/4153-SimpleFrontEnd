@@ -2,6 +2,10 @@
 import { useEffect, useState } from "react";
 import { callMs1 } from "./App";
 
+const DONOR_PAGE_SIZE = 50;
+const ORGAN_PAGE_SIZE = 50;
+const CONSENT_PAGE_SIZE = 50;
+
 // unwarp data：{ data: {...}, _links: {...} } -> {...}
 function unwrapData(obj) {
   if (!obj) return obj;
@@ -43,6 +47,8 @@ function Ms1Dashboard({ token, roles }) {
   const [donors, setDonors] = useState([]);
   const [donorsLoading, setDonorsLoading] = useState(false);
   const [donorsError, setDonorsError] = useState("");
+  const [donorPage, setDonorPage] = useState(0);
+  const [donorsHasNext, setDonorsHasNext] = useState(false);
 
   const [filterName, setFilterName] = useState("");
   const [filterBloodType, setFilterBloodType] = useState("");
@@ -93,6 +99,8 @@ function Ms1Dashboard({ token, roles }) {
   const [organs, setOrgans] = useState([]);
   const [organsLoading, setOrgansLoading] = useState(false);
   const [organsError, setOrgansError] = useState("");
+  const [organPage, setOrganPage] = useState(0);
+  const [organsHasNext, setOrgansHasNext] = useState(false);
   const [organFilterDonorId, setOrganFilterDonorId] = useState("");
   const [organFilterType, setOrganFilterType] = useState("");
   const [selectedOrganRaw, setSelectedOrganRaw] = useState(null); // detail
@@ -103,6 +111,8 @@ function Ms1Dashboard({ token, roles }) {
   const [consents, setConsents] = useState([]);
   const [consentsLoading, setConsentsLoading] = useState(false);
   const [consentsError, setConsentsError] = useState("");
+  const [consentPage, setConsentPage] = useState(0);
+  const [consentsHasNext, setConsentsHasNext] = useState(false);
   const [consentFilterDonorId, setConsentFilterDonorId] = useState("");
   const [consentFilterStatus, setConsentFilterStatus] = useState("");
   const [selectedConsentRaw, setSelectedConsentRaw] = useState(null); // detail
@@ -112,8 +122,12 @@ function Ms1Dashboard({ token, roles }) {
 
   // ======== Donors ========
 
-  const loadDonors = async () => {
+  const resolvePageArg = (override, current) =>
+    typeof override === "number" ? Math.max(0, override) : current;
+
+  const loadDonors = async (pageOverride) => {
     if (!token) return;
+    const pageToLoad = resolvePageArg(pageOverride, donorPage);
     setDonorsLoading(true);
     setDonorsError("");
 
@@ -121,8 +135,8 @@ function Ms1Dashboard({ token, roles }) {
     if (filterName.trim()) params.append("name", filterName.trim());
     if (filterBloodType) params.append("blood_type", filterBloodType);
     if (filterStatus) params.append("status", filterStatus);
-    params.append("limit", "50");
-    params.append("offset", "0");
+    params.append("limit", String(DONOR_PAGE_SIZE + 1));
+    params.append("offset", String(pageToLoad * DONOR_PAGE_SIZE));
 
     const path = params.toString() ? `/donors?${params.toString()}` : "/donors";
 
@@ -131,6 +145,7 @@ function Ms1Dashboard({ token, roles }) {
       if (!resp.ok) {
         setDonorsError(`Error ${resp.status}: ${JSON.stringify(data)}`);
         setDonors([]);
+        setDonorsHasNext(false);
         return;
       }
 
@@ -140,11 +155,17 @@ function Ms1Dashboard({ token, roles }) {
       else if (data && Array.isArray(data.results)) list = data.results;
       else list = [];
 
-      setDonors(list.map(normalizeDonorRow));
+      const hasNext = list.length > DONOR_PAGE_SIZE;
+      const trimmed = hasNext ? list.slice(0, DONOR_PAGE_SIZE) : list;
+
+      setDonors(trimmed.map(normalizeDonorRow));
+      setDonorsHasNext(hasNext);
+      setDonorPage(pageToLoad);
     } catch (err) {
       console.error(err);
       setDonorsError(String(err));
       setDonors([]);
+      setDonorsHasNext(false);
     } finally {
       setDonorsLoading(false);
     }
@@ -403,16 +424,17 @@ function Ms1Dashboard({ token, roles }) {
 
   // ======== Organs（/organs, /organs/{id}） ========
 
-  const loadOrgans = async () => {
+  const loadOrgans = async (pageOverride) => {
     if (!token) return;
+    const pageToLoad = resolvePageArg(pageOverride, organPage);
     setOrgansLoading(true);
     setOrgansError("");
 
     const params = new URLSearchParams();
     if (organFilterDonorId.trim()) params.append("donor_id", organFilterDonorId.trim());
     if (organFilterType) params.append("organ_type", organFilterType);
-    params.append("limit", "50");
-    params.append("offset", "0");
+    params.append("limit", String(ORGAN_PAGE_SIZE + 1));
+    params.append("offset", String(pageToLoad * ORGAN_PAGE_SIZE));
 
     const path = params.toString() ? `/organs?${params.toString()}` : "/organs";
 
@@ -421,17 +443,23 @@ function Ms1Dashboard({ token, roles }) {
       if (!resp.ok) {
         setOrgansError(`Error ${resp.status}: ${JSON.stringify(data)}`);
         setOrgans([]);
+        setOrgansHasNext(false);
         return;
       }
       let list = [];
       if (Array.isArray(data)) list = data;
       else if (data && Array.isArray(data.items)) list = data.items;
       else if (data && Array.isArray(data.results)) list = data.results;
-      setOrgans(list.map(unwrapData));
+      const hasNext = list.length > ORGAN_PAGE_SIZE;
+      const trimmed = hasNext ? list.slice(0, ORGAN_PAGE_SIZE) : list;
+      setOrgans(trimmed.map(unwrapData));
+      setOrgansHasNext(hasNext);
+      setOrganPage(pageToLoad);
     } catch (err) {
       console.error(err);
       setOrgansError(String(err));
       setOrgans([]);
+      setOrgansHasNext(false);
     } finally {
       setOrgansLoading(false);
     }
@@ -514,8 +542,9 @@ function Ms1Dashboard({ token, roles }) {
 
   // ======== Consents（/consents, /consents/{id}） ========
 
-  const loadConsents = async () => {
+  const loadConsents = async (pageOverride) => {
     if (!token) return;
+    const pageToLoad = resolvePageArg(pageOverride, consentPage);
     setConsentsLoading(true);
     setConsentsError("");
 
@@ -523,8 +552,8 @@ function Ms1Dashboard({ token, roles }) {
     if (consentFilterDonorId.trim())
       params.append("donor_id", consentFilterDonorId.trim());
     if (consentFilterStatus) params.append("status", consentFilterStatus);
-    params.append("limit", "50");
-    params.append("offset", "0");
+    params.append("limit", String(CONSENT_PAGE_SIZE + 1));
+    params.append("offset", String(pageToLoad * CONSENT_PAGE_SIZE));
 
     const path = params.toString() ? `/consents?${params.toString()}` : "/consents";
 
@@ -533,17 +562,23 @@ function Ms1Dashboard({ token, roles }) {
       if (!resp.ok) {
         setConsentsError(`Error ${resp.status}: ${JSON.stringify(data)}`);
         setConsents([]);
+        setConsentsHasNext(false);
         return;
       }
       let list = [];
       if (Array.isArray(data)) list = data;
       else if (data && Array.isArray(data.items)) list = data.items;
       else if (data && Array.isArray(data.results)) list = data.results;
-      setConsents(list.map(unwrapData));
+      const hasNext = list.length > CONSENT_PAGE_SIZE;
+      const trimmed = hasNext ? list.slice(0, CONSENT_PAGE_SIZE) : list;
+      setConsents(trimmed.map(unwrapData));
+      setConsentsHasNext(hasNext);
+      setConsentPage(pageToLoad);
     } catch (err) {
       console.error(err);
       setConsentsError(String(err));
       setConsents([]);
+      setConsentsHasNext(false);
     } finally {
       setConsentsLoading(false);
     }
@@ -627,7 +662,10 @@ function Ms1Dashboard({ token, roles }) {
 
   // first load donors
   useEffect(() => {
-    if (token) loadDonors();
+    if (token) {
+      setDonorPage(0);
+      loadDonors(0);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
@@ -648,7 +686,7 @@ function Ms1Dashboard({ token, roles }) {
         <button
           onClick={() => {
             setTab("organs");
-            if (organs.length === 0) loadOrgans();
+            if (organs.length === 0) loadOrgans(0);
           }}
           disabled={tab === "organs"}
         >
@@ -657,7 +695,7 @@ function Ms1Dashboard({ token, roles }) {
         <button
           onClick={() => {
             setTab("consents");
-            if (consents.length === 0) loadConsents();
+            if (consents.length === 0) loadConsents(0);
           }}
           disabled={tab === "consents"}
         >
@@ -702,7 +740,7 @@ function Ms1Dashboard({ token, roles }) {
                 <option value="active">active</option>
                 <option value="inactive">inactive</option>
               </select>
-              <button onClick={loadDonors} disabled={donorsLoading}>
+              <button onClick={() => loadDonors(0)} disabled={donorsLoading}>
                 {donorsLoading ? "Loading..." : "Refresh"}
               </button>
             </div>
@@ -748,6 +786,31 @@ function Ms1Dashboard({ token, roles }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div
+              style={{
+                marginTop: 8,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                fontSize: 12,
+              }}
+            >
+              <span>Page {donorPage + 1}</span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  onClick={() => loadDonors(Math.max(0, donorPage - 1))}
+                  disabled={donorsLoading || donorPage === 0}
+                >
+                  Previous
+                </button>
+                <button
+                  onClick={() => loadDonors(donorPage + 1)}
+                  disabled={donorsLoading || !donorsHasNext}
+                >
+                  Next
+                </button>
+              </div>
             </div>
 
             {/* Create Donor */}
@@ -1173,7 +1236,7 @@ function Ms1Dashboard({ token, roles }) {
                 <option value="pancreas">pancreas</option>
                 <option value="intestine">intestine</option>
               </select>
-              <button onClick={loadOrgans} disabled={organsLoading}>
+              <button onClick={() => loadOrgans(0)} disabled={organsLoading}>
                 {organsLoading ? "Loading..." : "Refresh"}
               </button>
             </div>
@@ -1217,6 +1280,31 @@ function Ms1Dashboard({ token, roles }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div
+              style={{
+                marginTop: 8,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                fontSize: 12,
+              }}
+            >
+              <span>Page {organPage + 1}</span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  onClick={() => loadOrgans(Math.max(0, organPage - 1))}
+                  disabled={organsLoading || organPage === 0}
+                >
+                  Previous
+                </button>
+                <button
+                  onClick={() => loadOrgans(organPage + 1)}
+                  disabled={organsLoading || !organsHasNext}
+                >
+                  Next
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1292,7 +1380,7 @@ function Ms1Dashboard({ token, roles }) {
                 <option value="granted">granted</option>
                 <option value="revoked">revoked</option>
               </select>
-              <button onClick={loadConsents} disabled={consentsLoading}>
+              <button onClick={() => loadConsents(0)} disabled={consentsLoading}>
                 {consentsLoading ? "Loading..." : "Refresh"}
               </button>
             </div>
@@ -1340,6 +1428,31 @@ function Ms1Dashboard({ token, roles }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div
+              style={{
+                marginTop: 8,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                fontSize: 12,
+              }}
+            >
+              <span>Page {consentPage + 1}</span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  onClick={() => loadConsents(Math.max(0, consentPage - 1))}
+                  disabled={consentsLoading || consentPage === 0}
+                >
+                  Previous
+                </button>
+                <button
+                  onClick={() => loadConsents(consentPage + 1)}
+                  disabled={consentsLoading || !consentsHasNext}
+                >
+                  Next
+                </button>
+              </div>
             </div>
           </div>
 
