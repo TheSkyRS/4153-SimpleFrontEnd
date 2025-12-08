@@ -13,8 +13,7 @@ import Ms1Dashboard from "./Ms1Dashboard";
 import Ms2Dashboard from "./Ms2Dashboard";
 import Ms3Dashboard from "./Ms3Dashboard";
 
-// through Vite proxy, don't directly write api-gateway URL
-const GATEWAY_BASE_URL = "/api";
+const GATEWAY_BASE_URL = "https://cloud-gateway-9be1k7ss.uc.gateway.dev";
 
 // call ms1
 export async function callMs1(path, method, token, body, extraHeaders = {}) {
