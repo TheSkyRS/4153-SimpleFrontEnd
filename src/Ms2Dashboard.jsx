@@ -344,19 +344,25 @@ function Ms2Dashboard({ token, roles }) {
       console.error(err);
     }
 
-    // associated hospital (if endpoint implemented)
-    try {
-      const { resp, data } = await callMs2(
-        `/recipients/${row.id}/hospital`,
-        "GET",
-        token
-      );
-      if (resp.ok) {
-        setSelectedRecipientHospital(data);
+    // associated hospital via primary_hospital_id
+    if (row.primary_hospital_id) {
+      try {
+        const { resp, data: hospital } = await callMs2(
+          `/hospitals/${row.primary_hospital_id}`,
+          "GET",
+          token
+        );
+        if (resp.ok) {
+          setSelectedRecipientHospital(hospital);
+        } else {
+          setSelectedRecipientHospital(null);
+        }
+      } catch (err) {
+        console.warn("Failed to fetch recipient hospital", err);
+        setSelectedRecipientHospital(null);
       }
-    } catch (err) {
-      // if 404 or not implemented, just ignore
-      console.warn("Failed to fetch recipient hospital", err);
+    } else {
+      setSelectedRecipientHospital(null);
     }
 
     // needs for this recipient
@@ -380,12 +386,24 @@ function Ms2Dashboard({ token, roles }) {
     setCreatingRecipient(true);
     setCreateRecipientError("");
 
+    // build body, omit empty primary_hospital_id
+    const body = {
+      full_name: createRecipientForm.full_name,
+      dob: createRecipientForm.dob,
+      blood_type: createRecipientForm.blood_type,
+      status: createRecipientForm.status,
+    };
+
+    if (createRecipientForm.primary_hospital_id.trim()) {
+      body.primary_hospital_id = createRecipientForm.primary_hospital_id.trim();
+    }
+
     try {
       const { resp, data } = await callMs2(
         "/recipients",
         "POST",
         token,
-        createRecipientForm
+        body
       );
       if (resp.status === 201 || resp.ok) {
         setCreateRecipientForm({
